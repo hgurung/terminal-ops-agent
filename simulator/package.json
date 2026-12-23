@@ -1,0 +1,14 @@
+{
+  "name": "terminal-sensor-simulator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Publishes simulated airport-terminal sensor readings to MQTT",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dry": "DRY_RUN=1 MAX_TICKS=3 INTERVAL_MS=200 node index.js"
+  },
+  "dependencies": {
+    "mqtt": "^5.10.0"
+  }
+}

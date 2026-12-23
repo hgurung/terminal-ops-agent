@@ -1,0 +1,19 @@
+{
+  "name": "terminal-ops-tools",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MCP tool server: gives an AI agent read-only access to terminal sensor data in InfluxDB",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node test/smoke.js",
+    "inspect": "npx @modelcontextprotocol/inspector node src/server.js"
+  },
+  "dependencies": {
+    "@influxdata/influxdb-client": "^1.35.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "dotenv": "^18.0.10",
+    "zod": "^4.6.7"
+  }
+}

@@ -9,6 +9,8 @@ const TERMINAL_TZ = 'Asia/Singapore';
 const OFFLINE_AFTER_S = 60;   // readings arrive every 15 s; 60 s of silence = offline
 const ALERT_LOOKBACK_MIN = 15;
 const MAX_POINTS = 60;        // keep history short enough for the model to read
+const READING_INTERVAL_S = 15;
+const HALL_OUTAGE_SHARE = 0.75; // this share of a hall silent at once = likely network, not sensors
 
 // "2026-12-23 14:05:00" in terminal local time
 function local(date) {
@@ -61,9 +63,11 @@ export function registerTools(server, source, { now = () => new Date() } = {}) {
     description:
       'Returns one sensor\'s readings over the last N minutes, with summary statistics ' +
       '(min, max, mean, first and last value, gaps in reporting, repeated values). ' +
-      'Use it to explain an alert and to tell a real event from a failing sensor: ' +
-      'a steady creep away from neighbours suggests drift, an unchanging value suggests a stuck sensor, ' +
-      'and long gaps mean the sensor went offline. ' +
+      'Use it to explain an alert and to tell a real event from a failing sensor. ' +
+      'Real events build up over minutes and show in related sensors nearby (check them too). ' +
+      'A steady creep away from neighbours suggests drift, an unchanging value suggests a stuck sensor, ' +
+      'a single wild reading between normal ones is a glitch, and long gaps mean the sensor went offline. ' +
+      'A few missing readings are normal message loss, not a fault. ' +
       'Sensor IDs look like B-QUE-1 (hall B, security queue 1). Times are terminal local time (Singapore, UTC+8).',
     inputSchema: {
       sensor_id: z.string().describe('Sensor ID, e.g. A-TMP-2, B-QUE-1, C-LFT-1.'),
@@ -92,6 +96,7 @@ export function registerTools(server, source, { now = () => new Date() } = {}) {
     }
 
     const values = points.map((p) => p.value);
+    const expected = Math.round((minutes * 60) / READING_INTERVAL_S);
     let longestGap = 0;
     for (let i = 1; i < points.length; i++) longestGap = Math.max(longestGap, (points[i].time - points[i - 1].time) / 1000);
     let repeat = 1;
@@ -101,6 +106,8 @@ export function registerTools(server, source, { now = () => new Date() } = {}) {
     return ok({
       ...base,
       readings: points.length,
+      expected_readings: expected,
+      missing_readings: Math.max(0, expected - points.length),
       summary: {
         min: Math.min(...values),
         max: Math.max(...values),
@@ -126,7 +133,9 @@ export function registerTools(server, source, { now = () => new Date() } = {}) {
     description:
       'Checks the latest reading of every sensor and lists the ones that need attention right now: ' +
       `outside their normal range, lifts stopped, or offline (no reading for over ${OFFLINE_AFTER_S} seconds). ` +
-      'It looks only at the latest reading, so it cannot tell a real event from a faulty sensor: ' +
+      'If most of a hall goes silent at once, it is reported under network_issues: that points to a gateway or ' +
+      'network problem, not many sensors failing together. ' +
+      'It looks only at the latest reading, so it cannot tell a real event from a faulty sensor or a one-off glitch: ' +
       'call get_sensor_history on an alerting sensor to find out.',
     inputSchema: {
       hall: z.enum(HALLS).optional().describe('Only this hall (A, B or C). Omit for the whole terminal.'),
@@ -165,11 +174,26 @@ export function registerTools(server, source, { now = () => new Date() } = {}) {
       }
     }
 
+    // Many sensors in one hall silent together = the network, not the sensors.
+    const network_issues = [];
+    for (const h of hall ? [hall] : HALLS) {
+      const inHall = SENSORS.filter((s) => s.hall === h).length;
+      const silent = alerts.filter((a) => a.hall === h && a.alert === 'offline');
+      if (silent.length >= Math.ceil(inHall * HALL_OUTAGE_SHARE)) {
+        network_issues.push({
+          hall: h, sensors_silent: silent.length, sensors_in_hall: inHall,
+          detail: `Most of Hall ${h} stopped reporting at the same time. Likely a gateway or network outage, ` +
+            'not individual sensor failures: check the hall gateway and network link first.',
+        });
+      }
+    }
+
     return ok({
       checked_at: local(t),
       scope: hall ? `Hall ${hall}` : 'Whole terminal',
       sensors_checked: sensors.length,
       alert_count: alerts.length,
+      network_issues,
       alerts,
     });
   });

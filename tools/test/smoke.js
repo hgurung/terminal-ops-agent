@@ -85,6 +85,27 @@ const tooLong = await call('get_sensor_history', { sensor_id: 'A-TMP-1', minutes
 assert.equal(tooLong.isError, true);
 console.log('✓ bad sensor IDs and windows are refused');
 
+// History reports missing readings (offline sensor lost its last 12)
+assert.ok(off.json.missing_readings >= 11 && off.json.missing_readings <= 12);
+console.log('✓ get_sensor_history counts missing readings:', off.json.missing_readings);
+
+// A whole hall going silent is reported as a network issue, not 13 sensor failures
+const hallCSilent = {
+  describe: () => 'fake data',
+  latest: async () => new Map([...data].filter(([id, p]) => !id.startsWith('C-') && p.length).map(([id, p]) => [id, p.at(-1)])),
+};
+const s3 = new McpServer({ name: 'outage', version: '0' });
+registerTools(s3, hallCSilent, { now: () => NOW });
+const c3 = new Client({ name: 'smoke3', version: '0' });
+const [a3, b3] = InMemoryTransport.createLinkedPair();
+await Promise.all([s3.connect(a3), c3.connect(b3)]);
+const outage = JSON.parse((await c3.callTool({ name: 'get_active_alerts', arguments: {} })).content[0].text);
+assert.equal(outage.network_issues.length, 1);
+assert.equal(outage.network_issues[0].hall, 'C');
+assert.equal(outage.network_issues[0].sensors_silent, 13);
+assert.equal(alerts.json.network_issues.length, 0, 'one offline sensor is not a network issue');
+console.log('✓ a whole hall going silent is flagged as a network issue');
+
 // A database failure is reported, not thrown
 const broken = new McpServer({ name: 'broken', version: '0' });
 registerTools(broken, { describe: () => 'down db', latest: async () => { throw new Error('connection refused'); } });

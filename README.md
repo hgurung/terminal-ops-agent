@@ -16,7 +16,7 @@ Simulated sensors → MQTT (Mosquitto) → Telegraf → InfluxDB → Tool server
 - **Sensor simulator** (Node.js): 39 sensors across 3 halls, a reading every 15 s, with realistic problems injected.
 - **MQTT + Telegraf + InfluxDB**: the same pattern used in production IoT monitoring.
 - **Tool server (MCP)**: the only way the agent sees the data — three read-only tools.
-- **Agent**: answers in plain language, cites the readings it used, and says so when data is missing. *(in progress)*
+- **Agent** (Node.js): connects to the tool server over MCP, lets an AI model call the tools in a loop, and answers in plain language with a verdict, evidence and action.
 
 ## Run it locally
 
@@ -66,6 +66,22 @@ npm run inspect   # opens the MCP Inspector to call the tools by hand against li
 
 ![MCP Inspector showing live alerts](docs/inspector-alert.png)
 
+## Agent
+
+```bash
+cd agent
+npm install
+npm test                                      # checks the agent loop with a scripted model, no key needed
+npm run ask -- "What's going on in Hall B?"   # asks the real model, using live data
+```
+
+The model is set in `.env` (`LLM_PROVIDER`): **Gemini** (free tier), **Ollama** (runs locally, fully offline) or **OpenAI**.
+All three speak the same chat-completions format, so switching is one setting, not a code change.
+
+The agent's instructions (`agent/src/prompt.js`) encode how an operator reasons:
+check related sensors before deciding, gradual and shared changes are real events, one sensor behaving unnaturally is a fault,
+a single wild reading is a glitch, a hall going silent together is the network. It never invents readings.
+
 ## Example: diagnosing alerts by hand
 Two cases from a live run, the reasoning the agent has to learn:
 
@@ -90,5 +106,5 @@ Two cases from a live run, the reasoning the agent has to learn:
 - [x] Design
 - [x] Data pipeline (MQTT, Telegraf, InfluxDB, simulator with realistic faults)
 - [x] Tool server (MCP)
-- [ ] Agent
+- [x] Agent (first version)
 - [ ] Evals, cost log, AWS deploy, demo

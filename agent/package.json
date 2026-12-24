@@ -1,0 +1,17 @@
+{
+  "name": "terminal-ops-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI agent that diagnoses terminal sensor alerts using the MCP tool server",
+  "type": "module",
+  "scripts": {
+    "ask": "node src/cli.js",
+    "models": "node src/cli.js --models",
+    "test": "node test/agent.test.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "dotenv": "^18.0.10",
+    "openai": "^7.82.1"
+  }
+}

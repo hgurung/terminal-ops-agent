@@ -85,6 +85,15 @@ const tooLong = await call('get_sensor_history', { sensor_id: 'A-TMP-1', minutes
 assert.equal(tooLong.isError, true);
 console.log('✓ bad sensor IDs and windows are refused');
 
+// History lists the related sensors to check (the agent cannot guess them)
+const co2 = await call('get_sensor_history', { sensor_id: 'B-CO2-2', minutes: 10 });
+assert.deepEqual(co2.json.related_sensors.related.map((x) => x.sensor_id), ['B-TMP-3', 'B-HUM-2']);
+const gate2 = await call('get_sensor_history', { sensor_id: 'B-TMP-2', minutes: 10 });
+assert.deepEqual(gate2.json.related_sensors.related.map((x) => x.sensor_id), ['B-CO2-1']);
+const lane = await call('get_sensor_history', { sensor_id: 'A-QUE-1', minutes: 10 });
+assert.deepEqual(lane.json.related_sensors.related.map((x) => x.sensor_id), ['A-QUE-2', 'A-CO2-2']);
+console.log('✓ get_sensor_history lists related sensors (B-CO2-2 → B-TMP-3)');
+
 // History reports missing readings (offline sensor lost its last 12)
 assert.ok(off.json.missing_readings >= 11 && off.json.missing_readings <= 12);
 console.log('✓ get_sensor_history counts missing readings:', off.json.missing_readings);

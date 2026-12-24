@@ -3,7 +3,7 @@
 // which tool to use and how.
 
 import { z } from 'zod';
-import { SENSORS, SENSOR_IDS, HALLS, SENSOR_TYPES, normalRanges, sensorById } from './catalog.js';
+import { SENSORS, SENSOR_IDS, HALLS, SENSOR_TYPES, normalRanges, sensorById, relatedSensors } from './catalog.js';
 
 const TERMINAL_TZ = 'Asia/Singapore';
 const OFFLINE_AFTER_S = 60;   // readings arrive every 15 s; 60 s of silence = offline
@@ -64,7 +64,8 @@ export function registerTools(server, source, { now = () => new Date() } = {}) {
       'Returns one sensor\'s readings over the last N minutes, with summary statistics ' +
       '(min, max, mean, first and last value, gaps in reporting, repeated values). ' +
       'Use it to explain an alert and to tell a real event from a failing sensor. ' +
-      'Real events build up over minutes and show in related sensors nearby (check them too). ' +
+      'Real events build up over minutes and show in related sensors nearby: the result lists them under ' +
+      'related_sensors (physically linked, check these) and baseline (same type elsewhere in the hall). ' +
       'A steady creep away from neighbours suggests drift, an unchanging value suggests a stuck sensor, ' +
       'a single wild reading between normal ones is a glitch, and long gaps mean the sensor went offline. ' +
       'A few missing readings are normal message loss, not a fault. ' +
@@ -89,6 +90,7 @@ export function registerTools(server, source, { now = () => new Date() } = {}) {
     const base = {
       sensor_id: id, hall: sensor.hall, type: sensor.type, zone: sensor.zone, unit: sensor.unit,
       normal_range: { min, max },
+      related_sensors: relatedSensors(id),
       window: { minutes, from: local(new Date(now() - minutes * 60_000)), to: local(now()) },
     };
     if (points.length === 0) {
